@@ -1,0 +1,10 @@
+# Render 一鍵部署設定：把這個資料夾推上 GitHub 後，
+# 在 Render 選 New → Blueprint，貼上 repo 連結即可。
+# 部署完再到 Render 的 Environment 頁面填入 .env.example 裡的變數。
+services:
+  - type: web
+    name: line-ai-bot
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    plan: free
