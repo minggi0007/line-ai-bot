@@ -38,7 +38,7 @@ AI_PROVIDER = os.environ.get("AI_PROVIDER", "anthropic").lower()
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5")
-OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5-mini")
+OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-6.2-sol")
 SYSTEM_PROMPT = os.environ.get(
     "SYSTEM_PROMPT",
     "你是一個在 LINE 群組裡聊天的 AI 朋友，講話輕鬆自然，用繁體中文回覆，"
@@ -135,7 +135,8 @@ def ask_openai(messages) -> str:
         json={
             "model": OPENAI_MODEL,
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}] + messages,
-            "max_tokens": 1024,
+            # GPT-5 等新模型不接受 max_tokens，要用 max_completion_tokens
+            "max_completion_tokens": 1024,
         },
         timeout=60,
     )
@@ -206,13 +207,15 @@ def callback():
         history.append({"role": "user", "content": text})
         try:
             answer = ask_ai(list(history)) or "我剛剛恍神了，再說一次？"
-        except Exception:
+        except Exception as e:
+            print(f"AI error ({AI_PROVIDER}/{OPENAI_MODEL if AI_PROVIDER == 'openai' else ANTHROPIC_MODEL}): {e}", flush=True)
             answer = "我剛剛斷線了一下，再說一次？"
         history.append({"role": "assistant", "content": answer})
 
         try:
             line_reply(reply_token, answer)
-        except Exception:
+        except Exception as e:
+            print(f"LINE reply error: {e}", flush=True)
             # 回覆失敗（例如 reply token 逾時）也不要讓 LINE 一直重送
             pass
 
