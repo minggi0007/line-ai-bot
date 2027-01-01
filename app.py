@@ -258,6 +258,30 @@ def push_weather():
     return "OK"
 
 
+@app.route("/push-greeting", methods=["POST"])
+def push_greeting():
+    if not PUSH_SECRET or request.headers.get("X-Push-Secret") != PUSH_SECRET:
+        abort(403)
+    if not WEATHER_GROUP_ID:
+        return "WEATHER_GROUP_ID not set", 500
+    try:
+        text = ask_ai([{"role": "user", "content": "現在主動在群組跟大家寒暄一句，內容即興，不要提天氣，不要超過兩句。"}])
+    except Exception as e:
+        print(f"greeting AI error: {e}", flush=True)
+        text = "喵～大家在忙什麼呀？本喵想你們了。"
+    resp = requests.post(
+        f"{LINE_API}/message/push",
+        headers={
+            "Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}",
+            "Content-Type": "application/json",
+        },
+        json={"to": WEATHER_GROUP_ID, "messages": [{"type": "text", "text": text[:1000]}]},
+        timeout=15,
+    )
+    resp.raise_for_status()
+    return "OK"
+
+
 @app.route("/callback", methods=["POST"])
 def callback():
     signature = request.headers.get("X-Line-Signature", "")
