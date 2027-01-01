@@ -8,9 +8,9 @@
 
 環境變數（見 .env.example）：
   LINE_CHANNEL_SECRET / LINE_CHANNEL_ACCESS_TOKEN — LINE Developers 後台取得
-  AI_PROVIDER — anthropic 或 openai（預設 anthropic）
-  ANTHROPIC_API_KEY / OPENAI_API_KEY — 依選擇填一個
-  ANTHROPIC_MODEL / OPENAI_MODEL — 模型名稱，可改
+  AI_PROVIDER — anthropic、openai 或 groq（預設 anthropic）
+  ANTHROPIC_API_KEY / OPENAI_API_KEY / GROQ_API_KEY — 依選擇填一個
+  ANTHROPIC_MODEL / OPENAI_MODEL / GROQ_MODEL — 模型名稱，可改
   SYSTEM_PROMPT — 機器人的人設
 """
 import base64
@@ -50,6 +50,8 @@ SYSTEM_PROMPT = os.environ.get(
     "不知道就說不知道，不要瞎掰。",
 )
 HISTORY_LEN = int(os.environ.get("HISTORY_LEN", "10"))
+PUSH_SECRET = os.environ.get("PUSH_SECRET", "")
+WEATHER_GROUP_ID = os.environ.get("WEATHER_GROUP_ID", "")
 
 LINE_API = "https://api.line.me/v2/bot"
 
@@ -190,8 +192,60 @@ def is_mentioned(message: dict) -> bool:
     return any(m.get("isSelf") for m in mentionees)
 
 
+WEATHER_TEXT = {
+    0: "晴天", 1: "大致晴朗", 2: "多雲時晴", 3: "陰天",
+    45: "有霧", 48: "有霧", 51: "毛毛雨", 53: "毛毛雨", 55: "毛毛雨",
+    61: "小雨", 63: "下雨", 65: "大雨", 80: "陣雨", 81: "陣雨", 82: "強陣雨",
+    95: "雷雨", 96: "雷雨", 99: "雷雨",
+}
+
+
+def neili_weather_text() -> str:
+    resp = requests.get(
+        "https://api.open-meteo.com/v1/forecast",
+        params={
+            "latitude": 24.91, "longitude": 121.26,
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "current": "temperature_2m,weather_code",
+            "timezone": "Asia/Taipei", "forecast_days": 1,
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    cur, day = data["current"], data["daily"]
+    desc = WEATHER_TEXT.get(day["weather_code"][0], "天氣多變")
+    rain = day["precipitation_probability_max"][0]
+    umbrella = "記得帶傘。" if rain >= 50 else "應該不用帶傘。"
+    return (
+        f"早安喵～內壢今天{desc}，現在 {cur['temperature_2m']:.0f} 度，"
+        f"最高 {day['temperature_2m_max'][0]:.0f} 度、最低 {day['temperature_2m_min'][0]:.0f} 度，"
+        f"降雨機率 {rain:.0f}%。{umbrella}"
+    )
+
+
 @app.route("/", methods=["GET"])
 def health():
+    return "OK"
+
+
+@app.route("/push-weather", methods=["POST"])
+def push_weather():
+    if not PUSH_SECRET or request.headers.get("X-Push-Secret") != PUSH_SECRET:
+        abort(403)
+    if not WEATHER_GROUP_ID:
+        return "WEATHER_GROUP_ID not set", 500
+    text = neili_weather_text()
+    resp = requests.post(
+        f"{LINE_API}/message/push",
+        headers={
+            "Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}",
+            "Content-Type": "application/json",
+        },
+        json={"to": WEATHER_GROUP_ID, "messages": [{"type": "text", "text": text}]},
+        timeout=15,
+    )
+    resp.raise_for_status()
     return "OK"
 
 
@@ -212,6 +266,7 @@ def callback():
 
         source = event.get("source", {})
         source_type = source.get("type")  # user / group / room
+        print(f"source type={source_type} groupId={source.get('groupId')} userId={source.get('userId')}", flush=True)
         text = message.get("text", "")
         reply_token = event.get("replyToken")
         if not reply_token:
