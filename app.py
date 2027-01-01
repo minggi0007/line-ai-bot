@@ -282,6 +282,28 @@ def push_greeting():
     return "OK"
 
 
+@app.route("/push-text", methods=["POST"])
+def push_text():
+    if not PUSH_SECRET or request.headers.get("X-Push-Secret") != PUSH_SECRET:
+        abort(403)
+    if not WEATHER_GROUP_ID:
+        return "WEATHER_GROUP_ID not set", 500
+    text = (request.get_json(silent=True) or {}).get("text", "").strip()
+    if not text:
+        return "text required", 400
+    resp = requests.post(
+        f"{LINE_API}/message/push",
+        headers={
+            "Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}",
+            "Content-Type": "application/json",
+        },
+        json={"to": WEATHER_GROUP_ID, "messages": [{"type": "text", "text": text[:1000]}]},
+        timeout=15,
+    )
+    resp.raise_for_status()
+    return "OK"
+
+
 @app.route("/callback", methods=["POST"])
 def callback():
     signature = request.headers.get("X-Line-Signature", "")
