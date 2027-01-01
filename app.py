@@ -39,6 +39,9 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5")
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-6.2-sol")
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_BASE_URL = os.environ.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 SYSTEM_PROMPT = os.environ.get(
     "SYSTEM_PROMPT",
     "你是一隻名叫阿胖的橘貓，在 LINE 群組裡跟大家聊天。講話輕鬆自然，"
@@ -146,7 +149,27 @@ def ask_openai(messages) -> str:
     return resp.json()["choices"][0]["message"]["content"]
 
 
+def ask_groq(messages) -> str:
+    resp = requests.post(
+        f"{GROQ_BASE_URL}/chat/completions",
+        headers={
+            "Authorization": f"Bearer {GROQ_API_KEY}",
+            "content-type": "application/json",
+        },
+        json={
+            "model": GROQ_MODEL,
+            "messages": [{"role": "system", "content": SYSTEM_PROMPT}] + messages,
+            "max_tokens": 1024,
+        },
+        timeout=60,
+    )
+    resp.raise_for_status()
+    return resp.json()["choices"][0]["message"]["content"]
+
+
 def ask_ai(messages):
+    if AI_PROVIDER == "groq":
+        return ask_groq(messages)
     if AI_PROVIDER == "openai":
         return ask_openai(messages)
     return ask_claude(messages)
