@@ -3,7 +3,7 @@
 流程：LINE 把群組／一對一訊息 POST 到 /callback →
 驗證 X-Line-Signature → 丟給 Claude 或 OpenAI → 用 reply token 回覆。
 
-群組裡被 @ 或提到「阿胖」才回話，避免洗版；一對一則每句都回。
+群組裡每句都回話（群組只有用戶、貓奴。安與阿胖）；一對一也每句都回。
 對話紀錄只放記憶體（重開伺服器就清空），正式用可再接資料庫。
 
 環境變數（見 .env.example）：
@@ -327,10 +327,8 @@ def callback():
         if not reply_token:
             continue
 
-        # 群組／多人聊天：被 @ 或訊息裡提到「阿胖」才回話；一對一：每句都回
+        # 群組／多人聊天與一對一：每句都回話（群組只有用戶、貓奴。安與阿胖）
         if source_type in ("group", "room"):
-            if not is_mentioned(message) and "阿胖" not in text:
-                continue
             text = strip_self_mention(message, text)
             if not text:
                 text = "在，我在聽。"
